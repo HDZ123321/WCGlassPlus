@@ -1,0 +1,32 @@
+name: Build WCGlassPlus.dylib (Universal arm64 + arm64e)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode & iOS SDK Info
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile Universal WCGlassPlus.dylib
+        run: make
+
+      - name: Verify Mach-O & CodeSignature
+        run: |
+          file WCGlassPlus.dylib
+          lipo -info WCGlassPlus.dylib
+          codesign -dv --verbose=4 WCGlassPlus.dylib
+
+      - name: Upload WCGlassPlus.dylib Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCGlassPlus-dylib
+          path: WCGlassPlus.dylib
