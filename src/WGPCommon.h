@@ -29,6 +29,24 @@ FOUNDATION_EXPORT NSString * const kWGPPrefWebDAVURL;
 FOUNDATION_EXPORT NSString * const kWGPPrefWebDAVUser;
 FOUNDATION_EXPORT NSString * const kWGPPrefWebDAVPass;
 
+// Liquid Glass Bubble Studio keys (v1.1.0)
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleEnabled;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleSenderMode;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleReceiverMode;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleSenderColorIdx;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleReceiverColorIdx;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleOpacity;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleGloss;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCornerRadius;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleShowJellyDot;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleDarkAdapt;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCustomGlassOverlay;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleSenderFlipX;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleReceiverFlipX;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCustomCapRatio;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCustomFitMode;
+FOUNDATION_EXPORT NSString * const kWGPPrefBubbleTextMode;
+
 @interface WGPCommon : NSObject
 
 + (nullable UIWindow *)activeKeyWindow;
@@ -55,6 +73,7 @@ FOUNDATION_EXPORT NSString * const kWGPPrefWebDAVPass;
 + (BOOL)boolForKey:(NSString *)key defaultValue:(BOOL)defVal;
 + (NSString *)stringForKey:(NSString *)key defaultValue:(NSString *)defVal;
 + (NSInteger)integerForKey:(NSString *)key defaultValue:(NSInteger)defVal;
++ (double)doubleForKey:(NSString *)key defaultValue:(double)defVal;
 
 @end
 

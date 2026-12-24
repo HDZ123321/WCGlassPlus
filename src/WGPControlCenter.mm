@@ -4,10 +4,13 @@
 #import "WGPAICopilot.h"
 #import "WGPDiagnostics.h"
 #import "WGPBackupManager.h"
+#import "WGPBubbleEngine.h"
+#import "WGPBubbleStudio.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 typedef NS_ENUM(NSInteger, WGPSection) {
     WGPSectionOverview = 0,
+    WGPSectionBubbles,
     WGPSectionAI,
     WGPSectionPresetsAndBackup,
     WGPSectionStealthAndPerf,
@@ -44,6 +47,11 @@ typedef NS_ENUM(NSInteger, WGPSection) {
     }
 
     [self setupStatusHeader];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];
 }
 
 - (void)setupStatusHeader {
@@ -118,6 +126,7 @@ typedef NS_ENUM(NSInteger, WGPSection) {
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     switch (section) {
         case WGPSectionOverview:         return @"快捷开关";
+        case WGPSectionBubbles:          return @"液态玻璃气泡工坊（独立零商店限制）";
         case WGPSectionAI:               return @"BYOK AI 聊天副驾";
         case WGPSectionPresetsAndBackup: return @"整套主题快照与云端备份";
         case WGPSectionStealthAndPerf:   return @"隐私防社死与性能守护";
@@ -139,6 +148,7 @@ typedef NS_ENUM(NSInteger, WGPSection) {
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
         case WGPSectionOverview:         return 2;
+        case WGPSectionBubbles:          return 2;
         case WGPSectionAI:               return 5;
         case WGPSectionPresetsAndBackup: return 6;
         case WGPSectionStealthAndPerf:   return 3;
@@ -169,6 +179,17 @@ typedef NS_ENUM(NSInteger, WGPSection) {
                 cell.textLabel.text = @"全局三指双击呼出控制台";
                 cell.accessoryView = [self makeSwitchForPref:kWGPPrefGestureEnabled defaultVal:YES tag:101];
                 cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            }
+            break;
+        }
+        case WGPSectionBubbles: {
+            if (indexPath.row == 0) {
+                cell.textLabel.text = @"启用独立液态玻璃气泡";
+                cell.accessoryView = [self makeSwitchForPref:kWGPPrefBubbleEnabled defaultVal:NO tag:105];
+                cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            } else {
+                cell.textLabel.text = @"打开气泡工坊（25色果冻 / 本地 PNG 导入）";
+                cell.detailTextLabel.text = [[WGPBubbleEngine shared] briefStatusSummary];
             }
             break;
         }
@@ -263,10 +284,17 @@ typedef NS_ENUM(NSInteger, WGPSection) {
         case 102: [ud setBool:sw.isOn forKey:kWGPPrefAutoThemeSwitchEnabled]; break;
         case 103: [ud setBool:sw.isOn forKey:kWGPPrefThermalGuardEnabled]; break;
         case 104: [ud setBool:sw.isOn forKey:kWGPPrefSafeModeEnabled]; break;
+        case 105:
+            [ud setBool:sw.isOn forKey:kWGPPrefBubbleEnabled];
+            [[WGPBubbleEngine shared] refreshVisibleChatBubbles];
+            break;
     }
     [ud synchronize];
     [WGPCommon hapticLight];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"WGPPreferencesDidChange" object:nil];
+    if (sw.tag == 105) {
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:WGPSectionBubbles] withRowAnimation:UITableViewRowAnimationNone];
+    }
 }
 
 #pragma mark - UITableViewDelegate
@@ -276,6 +304,13 @@ typedef NS_ENUM(NSInteger, WGPSection) {
     [WGPCommon hapticLight];
 
     switch (indexPath.section) {
+        case WGPSectionBubbles:
+            if (indexPath.row == 1) {
+                WGPBubbleStudioViewController *studio = [[WGPBubbleStudioViewController alloc] init];
+                [self.navigationController pushViewController:studio animated:YES];
+            }
+            break;
+
         case WGPSectionAI:
             if (indexPath.row == 0) {
                 [[WGPAICopilot shared] presentChatActionSheetForChatVC:[WGPWeChatBridge currentChatViewController]];

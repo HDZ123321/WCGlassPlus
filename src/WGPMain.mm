@@ -6,6 +6,7 @@
 #import "WGPAICopilot.h"
 #import "WGPDiagnostics.h"
 #import "WGPBackupManager.h"
+#import "WGPBubbleEngine.h"
 #import "WGPControlCenter.h"
 
 static NSInteger const kWGPFloatingPillTag = 0x57475041;
@@ -34,7 +35,12 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
     [self installLifecycleObservers];
     [self swizzleChatViewControllerHooks];
 
-    // Delay UI attachment & WCPluginsMgr registration until UIApplication finishes booting
+    // Delay UI attachment, Bubble hooks & WCPluginsMgr registration until UIApplication finishes booting
+    // Installing bubble hooks after a brief delay ensures WGPBubbleEngine wraps cleanly outside other tweaks
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[WGPBubbleEngine shared] installHooks];
+    });
+
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [WGPWeChatBridge tryRegisterWithWCPluginsMgrTitle:@"WCGlass Plus"
                                                   version:kWGPVersion
@@ -71,6 +77,7 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
     double mem = [WGPCommon currentMemoryFootprintMB];
     if (mem > 380.0) {
         [[NSURLCache sharedURLCache] removeAllCachedResponses];
+        [[WGPBubbleEngine shared] invalidateCachesAndBumpGeneration];
     }
 }
 
@@ -86,6 +93,7 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
 - (void)onPrefsChanged {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self updateFloatingPillVisibility];
+        [[WGPBubbleEngine shared] refreshVisibleChatBubbles];
     });
 }
 

@@ -9,6 +9,8 @@ SRCS = src/WGPCommon.mm \
        src/WGPAICopilot.mm \
        src/WGPDiagnostics.mm \
        src/WGPBackupManager.mm \
+       src/WGPBubbleEngine.mm \
+       src/WGPBubbleStudio.mm \
        src/WGPControlCenter.mm \
        src/WGPMain.mm
 
@@ -26,7 +28,8 @@ COMMON_FLAGS = -isysroot $(SDK) \
                -framework Foundation \
                -framework CoreGraphics \
                -framework QuartzCore \
-               -framework UniformTypeIdentifiers
+               -framework UniformTypeIdentifiers \
+               -framework PhotosUI
 
 all: $(TARGET_DYLIB)
 

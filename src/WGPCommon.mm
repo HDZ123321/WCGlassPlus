@@ -1,7 +1,7 @@
 #import "WGPCommon.h"
 #import <mach/mach.h>
 
-NSString * const kWGPVersion                    = @"1.0.0";
+NSString * const kWGPVersion                    = @"1.1.0";
 
 NSString * const kWGPPrefFloatingPillEnabled    = @"wgp_floating_pill_enabled";
 NSString * const kWGPPrefGestureEnabled         = @"wgp_gesture_enabled";
@@ -22,6 +22,23 @@ NSString * const kWGPPrefWebDAVURL              = @"wgp_webdav_url";
 NSString * const kWGPPrefWebDAVUser             = @"wgp_webdav_user";
 NSString * const kWGPPrefWebDAVPass             = @"wgp_webdav_pass";
 
+NSString * const kWGPPrefBubbleEnabled            = @"wgp_bubble_enabled";
+NSString * const kWGPPrefBubbleSenderMode         = @"wgp_bubble_sender_mode";
+NSString * const kWGPPrefBubbleReceiverMode       = @"wgp_bubble_receiver_mode";
+NSString * const kWGPPrefBubbleSenderColorIdx     = @"wgp_bubble_sender_color_idx";
+NSString * const kWGPPrefBubbleReceiverColorIdx   = @"wgp_bubble_receiver_color_idx";
+NSString * const kWGPPrefBubbleOpacity            = @"wgp_bubble_opacity";
+NSString * const kWGPPrefBubbleGloss              = @"wgp_bubble_gloss";
+NSString * const kWGPPrefBubbleCornerRadius       = @"wgp_bubble_corner_radius";
+NSString * const kWGPPrefBubbleShowJellyDot       = @"wgp_bubble_show_jellydot";
+NSString * const kWGPPrefBubbleDarkAdapt          = @"wgp_bubble_dark_adapt";
+NSString * const kWGPPrefBubbleCustomGlassOverlay = @"wgp_bubble_custom_glass_overlay";
+NSString * const kWGPPrefBubbleSenderFlipX        = @"wgp_bubble_sender_flip_x";
+NSString * const kWGPPrefBubbleReceiverFlipX      = @"wgp_bubble_receiver_flip_x";
+NSString * const kWGPPrefBubbleCustomCapRatio     = @"wgp_bubble_custom_cap_ratio";
+NSString * const kWGPPrefBubbleCustomFitMode      = @"wgp_bubble_custom_fit_mode";
+NSString * const kWGPPrefBubbleTextMode           = @"wgp_bubble_text_mode";
+
 @implementation WGPCommon
 
 + (void)registerDefaultPreferences {
@@ -37,6 +54,22 @@ NSString * const kWGPPrefWebDAVPass             = @"wgp_webdav_pass";
         kWGPPrefAIModel: @"deepseek-chat",
         kWGPPrefAISystemPrompt: @"你是集成在微信中的高效中文助手，回答简洁、结构清晰、直击重点。",
         kWGPPrefAISummaryCount: @(60),
+        kWGPPrefBubbleEnabled: @NO,
+        kWGPPrefBubbleSenderMode: @(0),
+        kWGPPrefBubbleReceiverMode: @(0),
+        kWGPPrefBubbleSenderColorIdx: @(23),
+        kWGPPrefBubbleReceiverColorIdx: @(13),
+        kWGPPrefBubbleOpacity: @(0.78),
+        kWGPPrefBubbleGloss: @(1.0),
+        kWGPPrefBubbleCornerRadius: @(18.0),
+        kWGPPrefBubbleShowJellyDot: @YES,
+        kWGPPrefBubbleDarkAdapt: @YES,
+        kWGPPrefBubbleCustomGlassOverlay: @NO,
+        kWGPPrefBubbleSenderFlipX: @NO,
+        kWGPPrefBubbleReceiverFlipX: @NO,
+        kWGPPrefBubbleCustomCapRatio: @(0.42),
+        kWGPPrefBubbleCustomFitMode: @(0),
+        kWGPPrefBubbleTextMode: @(0),
     };
     [ud registerDefaults:defaults];
 }
@@ -56,6 +89,12 @@ NSString * const kWGPPrefWebDAVPass             = @"wgp_webdav_pass";
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     if ([ud objectForKey:key] == nil) return defVal;
     return [ud integerForKey:key];
+}
+
++ (double)doubleForKey:(NSString *)key defaultValue:(double)defVal {
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    if ([ud objectForKey:key] == nil) return defVal;
+    return [ud doubleForKey:key];
 }
 
 + (nullable UIWindow *)activeKeyWindow {

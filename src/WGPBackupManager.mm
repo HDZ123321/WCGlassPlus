@@ -29,7 +29,8 @@ static UIUserInterfaceStyle gLastAppliedStyle    = UIUserInterfaceStyleUnspecifi
     return [key hasPrefix:@"xg_"] ||
            [key hasPrefix:@"wclg_"] ||
            [key hasPrefix:@"WCLG"] ||
-           [key hasPrefix:@"FLG"];
+           [key hasPrefix:@"FLG"] ||
+           [key hasPrefix:@"wgp_bubble_"];
 }
 
 - (id)jsonSafeValue:(id)val {
@@ -207,6 +208,7 @@ static UIUserInterfaceStyle gLastAppliedStyle    = UIUserInterfaceStyleUnspecifi
         [ud setBool:YES forKey:kWGPPrefStealthModeActive];
         [ud synchronize];
         [WGPWeChatBridge notifyWCGlassRefreshMirrors];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"WGPPreferencesDidChange" object:nil];
         [WGPCommon hapticMedium];
         [WGPCommon showToast:@"已进入纯净伪装模式（原配置已安全暂存）"];
     } else {
@@ -221,6 +223,7 @@ static UIUserInterfaceStyle gLastAppliedStyle    = UIUserInterfaceStyleUnspecifi
         [ud setBool:NO forKey:kWGPPrefStealthModeActive];
         [ud removeObjectForKey:kWGPStealthSavedKey];
         [ud synchronize];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"WGPPreferencesDidChange" object:nil];
         [WGPCommon hapticMedium];
         [WGPCommon showToast:@"已退出伪装，原美化配置已无损恢复"];
     }
