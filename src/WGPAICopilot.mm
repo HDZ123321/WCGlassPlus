@@ -178,7 +178,7 @@
     [self.conversation addObject:@{@"role": @"user", @"content": q}];
     self.textView.text = [NSString stringWithFormat:@"%@\n\n---\n[追问] %@\n思考中...", self.resultText ?: @"", q];
 
-    __weak typeof(self) weakSelf = self;
+    __weak WGPAIResultViewController *weakSelf = self;
     [[WGPAICopilot shared] sendMessages:self.conversation completion:^(NSString * _Nullable reply, NSError * _Nullable error) {
         [weakSelf updateWithReply:reply error:error];
     }];
