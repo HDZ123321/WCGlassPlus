@@ -23,6 +23,9 @@ FOUNDATION_EXPORT NSString * const kWGPPrefAIAPIKey;
 FOUNDATION_EXPORT NSString * const kWGPPrefAIModel;
 FOUNDATION_EXPORT NSString * const kWGPPrefAISystemPrompt;
 FOUNDATION_EXPORT NSString * const kWGPPrefAISummaryCount;
+FOUNDATION_EXPORT NSString * const kWGPPrefAIStreamEnabled;
+FOUNDATION_EXPORT NSString * const kWGPPrefAICachedModels;
+FOUNDATION_EXPORT NSString * const kWGPPrefAICustomPersonas;
 
 // WebDAV keys
 FOUNDATION_EXPORT NSString * const kWGPPrefWebDAVURL;
@@ -46,6 +49,31 @@ FOUNDATION_EXPORT NSString * const kWGPPrefBubbleReceiverFlipX;
 FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCustomCapRatio;
 FOUNDATION_EXPORT NSString * const kWGPPrefBubbleCustomFitMode;
 FOUNDATION_EXPORT NSString * const kWGPPrefBubbleTextMode;
+FOUNDATION_EXPORT NSString * const kWGPPrefPerChatThemes;
+
+// Aurora Dynamic Backdrop keys (v2.0.0)
+FOUNDATION_EXPORT NSString * const kWGPPrefBackdropEnabled;
+FOUNDATION_EXPORT NSString * const kWGPPrefBackdropPresetIdx;
+FOUNDATION_EXPORT NSString * const kWGPPrefBackdropAnimate;
+FOUNDATION_EXPORT NSString * const kWGPPrefBackdropBlur;
+FOUNDATION_EXPORT NSString * const kWGPPrefBackdropDim;
+
+// Motion & Haptics keys (v2.0.0)
+FOUNDATION_EXPORT NSString * const kWGPPrefMotionBubblePop;
+FOUNDATION_EXPORT NSString * const kWGPPrefMotionPopStrength;
+FOUNDATION_EXPORT NSString * const kWGPPrefHapticsTabSwitch;
+FOUNDATION_EXPORT NSString * const kWGPPrefHapticsSendMsg;
+FOUNDATION_EXPORT NSString * const kWGPPrefHapticsStyle;
+FOUNDATION_EXPORT NSString * const kWGPPrefInputBarGlow;
+
+// Privacy & Anti-Mis-send Guard keys (v2.0.0)
+FOUNDATION_EXPORT NSString * const kWGPPrefGuardSendConfirmChats;
+FOUNDATION_EXPORT NSString * const kWGPPrefGuardFaceIDChats;
+FOUNDATION_EXPORT NSString * const kWGPPrefPrivacyBlurNicknames;
+
+// Local Todos & Cert Alert keys (v2.0.0)
+FOUNDATION_EXPORT NSString * const kWGPPrefSavedTodos;
+FOUNDATION_EXPORT NSString * const kWGPPrefCertExpiryWarnDays;
 
 @interface WGPCommon : NSObject
 

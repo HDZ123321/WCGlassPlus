@@ -7,6 +7,10 @@
 #import "WGPDiagnostics.h"
 #import "WGPBackupManager.h"
 #import "WGPBubbleEngine.h"
+#import "WGPBackdropEngine.h"
+#import "WGPMotionHaptics.h"
+#import "WGPPrivacyGuard.h"
+#import "WGPSystemTools.h"
 #import "WGPControlCenter.h"
 
 static NSInteger const kWGPFloatingPillTag = 0x57475041;
@@ -35,10 +39,11 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
     [self installLifecycleObservers];
     [self swizzleChatViewControllerHooks];
 
-    // Delay UI attachment, Bubble hooks & WCPluginsMgr registration until UIApplication finishes booting
-    // Installing bubble hooks after a brief delay ensures WGPBubbleEngine wraps cleanly outside other tweaks
+    // Delay UI attachment, Bubble/Motion/Privacy hooks & WCPluginsMgr registration until UIApplication finishes booting
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [[WGPBubbleEngine shared] installHooks];
+        [[WGPMotionHaptics shared] installHooks];
+        [[WGPPrivacyGuard shared] installHooks];
     });
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -47,6 +52,7 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
                                       controllerClassName:@"WGPControlCenterViewController"];
         [self ensureGlobalGestureAndPill];
         [self checkSafeModePromptIfNeeded];
+        [WGPSystemTools checkAndAlertExpiringCertificateOnLaunch];
     });
 }
 
@@ -59,6 +65,8 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
                name:UIApplicationDidEnterBackgroundNotification object:nil];
     [nc addObserver:self selector:@selector(onThermalStateChanged)
                name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    [nc addObserver:self selector:@selector(onThermalStateChanged)
+               name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     [nc addObserver:self selector:@selector(onPrefsChanged)
                name:@"WGPPreferencesDidChange" object:nil];
 }
@@ -72,8 +80,9 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
 }
 
 - (void)onDidEnterBackground {
+    // Re-lock Face ID protected sessions whenever app leaves foreground
+    [[WGPPrivacyGuard shared] relockAllSessions];
     if (![WGPCommon boolForKey:kWGPPrefThermalGuardEnabled defaultValue:YES]) return;
-    // Gently shrink URL cache on backgrounding to reduce iOS Jetsam kills
     double mem = [WGPCommon currentMemoryFootprintMB];
     if (mem > 380.0) {
         [[NSURLCache sharedURLCache] removeAllCachedResponses];
@@ -82,11 +91,12 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
 }
 
 - (void)onThermalStateChanged {
+    [[WGPBackdropEngine shared] updateThermalOrPowerState];
     if (![WGPCommon boolForKey:kWGPPrefThermalGuardEnabled defaultValue:YES]) return;
     NSProcessInfoThermalState state = [WGPCommon currentThermalState];
     if (state == NSProcessInfoThermalStateSerious || state == NSProcessInfoThermalStateCritical) {
         [[NSURLCache sharedURLCache] removeAllCachedResponses];
-        [WGPCommon showToast:[NSString stringWithFormat:@"检测到设备%@，已自动释放缓存减负", [WGPCommon thermalStateLabel]]];
+        [WGPCommon showToast:[NSString stringWithFormat:@"检测到设备%@，已自动降帧并释放缓存减负", [WGPCommon thermalStateLabel]]];
     }
 }
 
@@ -94,6 +104,8 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
     dispatch_async(dispatch_get_main_queue(), ^{
         [self updateFloatingPillVisibility];
         [[WGPBubbleEngine shared] refreshVisibleChatBubbles];
+        [[WGPBackdropEngine shared] refreshActiveBackdrop];
+        [[WGPMotionHaptics shared] refreshInputBarGlow];
     });
 }
 
@@ -235,6 +247,11 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
         if ([WGPWeChatBridge isChatViewController:selfVC]) {
             WGPBootstrapManager *mgr = [WGPBootstrapManager shared];
             mgr.inChatPage = YES;
+            NSString *cid = [WGPWeChatBridge chatIDForViewController:selfVC];
+            [[WGPBubbleEngine shared] setActiveChatID:cid];
+            [[WGPBackdropEngine shared] attachToChatViewController:selfVC];
+            [[WGPMotionHaptics shared] applyInputBarGlowForChatVC:selfVC];
+            [[WGPPrivacyGuard shared] applyLockOverlayIfNeededForChatVC:selfVC];
             [mgr ensureGlobalGestureAndPill];
         }
     });
@@ -252,6 +269,7 @@ static NSString * const kWGPPillPosYKey    = @"wgp_floating_pill_y";
         if ([WGPWeChatBridge isChatViewController:selfVC]) {
             WGPBootstrapManager *mgr = [WGPBootstrapManager shared];
             mgr.inChatPage = NO;
+            [[WGPBackdropEngine shared] detachFromChatViewController:selfVC];
             [mgr updateFloatingPillVisibility];
         }
     });

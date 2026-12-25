@@ -73,6 +73,15 @@ typedef struct {
 // Summary text for Control Center cell
 - (NSString *)briefStatusSummary;
 
+// Per-chat theme overrides (v2.0.0)
+- (void)setActiveChatID:(nullable NSString *)chatID;
+- (nullable NSString *)activeChatID;
+- (nullable NSDictionary<NSString *, id> *)themeOverrideForChatID:(nullable NSString *)chatID;
+- (void)setThemeOverride:(NSDictionary<NSString *, id> *)overrideDict forChatID:(NSString *)chatID;
+- (void)removeThemeOverrideForChatID:(NSString *)chatID;
+- (NSDictionary<NSString *, NSDictionary<NSString *, id> *> *)allPerChatThemes;
+- (UIColor *)currentPrimaryAccentColor;
+
 @end
 
 NS_ASSUME_NONNULL_END

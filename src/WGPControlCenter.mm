@@ -6,23 +6,22 @@
 #import "WGPBackupManager.h"
 #import "WGPBubbleEngine.h"
 #import "WGPBubbleStudio.h"
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "WGPBackdropEngine.h"
+#import "WGPMotionHaptics.h"
+#import "WGPPrivacyGuard.h"
+#import "WGPExportAndCalendar.h"
+#import "WGPSystemTools.h"
+#import "WGPSubPages.h"
 
-typedef NS_ENUM(NSInteger, WGPSection) {
-    WGPSectionOverview = 0,
-    WGPSectionBubbles,
-    WGPSectionAI,
-    WGPSectionPresetsAndBackup,
-    WGPSectionStealthAndPerf,
-    WGPSectionDiagnostics,
-    WGPSectionCount
-};
+@interface WGPControlCenterViewController ()
+@property (nonatomic, copy) NSString *searchQuery;
+@end
 
 @implementation WGPControlCenterViewController
 
 + (void)presentControlCenter {
     dispatch_async(dispatch_get_main_queue(), ^{
-        WGPControlCenterViewController *vc = [[WGPControlCenterViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+        WGPControlCenterViewController *vc = [[WGPControlCenterViewController alloc] init];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         nav.modalPresentationStyle = UIModalPresentationPageSheet;
         [WGPCommon presentViewControllerSafely:nav];
@@ -30,620 +29,296 @@ typedef NS_ENUM(NSInteger, WGPSection) {
 }
 
 - (instancetype)init {
-    return [self initWithStyle:UITableViewStyleInsetGrouped];
+    return [super initWithPageTitle:@"WCGlass Plus" rightTitle:@"日志" showSearchBar:YES];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"WCGlass Plus";
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-
-    // Show Close button when presented modally
-    if (self.presentingViewController || self.navigationController.viewControllers.firstObject == self) {
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"完成"
-                                                                                  style:UIBarButtonItemStyleDone
-                                                                                 target:self
-                                                                                 action:@selector(onClose)];
-    }
-
-    [self setupStatusHeader];
+    self.searchQuery = @"";
+    [self rebuildMainContent];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self.tableView reloadData];
+    [self rebuildMainContent];
 }
 
-- (void)setupStatusHeader {
-    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 108)];
-    UIVisualEffectView *card = [WGPCommon makeGlassCardWithCornerRadius:18.0];
+- (void)onNavRightTapped {
+    [WGPCommon hapticLight];
+    [self pushDiagnosticReportPage];
+}
+
+- (void)onSearchQueryChanged:(NSString *)query {
+    self.searchQuery = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    [self rebuildMainContent];
+}
+
+#pragma mark - Status Header Card
+
+- (UIView *)buildLiquidStatusBanner {
+    UIVisualEffectView *card = [WGPCommon makeGlassCardWithCornerRadius:22.0];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    [container addSubview:card];
 
     double memMB = [WGPCommon currentMemoryFootprintMB];
     NSString *therm = [WGPCommon thermalStateLabel];
     NSUInteger pluginCount = [WGPDiagnostics loadedThirdPartyDylibs].count;
     BOOL hasWCGlass = [WGPDiagnostics isWCGlassLoaded];
     BOOL hasXiuTu   = [WGPDiagnostics isWCGlassXiuTuPresentOnDiskOrLoaded];
+    WGPCertificateInfo *cert = [WGPSystemTools inspectEmbeddedCertificate];
+    NSString *certBadge = [WGPSystemTools certificateShortBadgeText];
 
     UILabel *titleLbl = [[UILabel alloc] init];
-    titleLbl.text = [NSString stringWithFormat:@"WCGlass Plus v%@ · 液态增强引擎", kWGPVersion];
-    titleLbl.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    titleLbl.text = [NSString stringWithFormat:@"WCGlass Plus v%@", kWGPVersion];
+    titleLbl.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
 
+    UILabel *certPill = [[UILabel alloc] init];
+    certPill.text = [NSString stringWithFormat:@"  %@  ", certBadge];
+    certPill.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    certPill.layer.cornerRadius = 10.0;
+    certPill.clipsToBounds = YES;
+    if (cert.isExpired || cert.isExpiringSoon) {
+        certPill.backgroundColor = [[UIColor systemOrangeColor] colorWithAlphaComponent:0.20];
+        certPill.textColor = [UIColor systemOrangeColor];
+    } else {
+        certPill.backgroundColor = [[UIColor systemGreenColor] colorWithAlphaComponent:0.16];
+        certPill.textColor = [UIColor systemGreenColor];
+    }
+    certPill.translatesAutoresizingMaskIntoConstraints = NO;
+
     UILabel *metricLbl = [[UILabel alloc] init];
-    metricLbl.text = [NSString stringWithFormat:@"内存 %.0f MB · 温控 %@ · %lu 个插件", memMB, therm, (unsigned long)pluginCount];
-    metricLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    metricLbl.text = [NSString stringWithFormat:@"内存 %.0f MB · 温控 %@ · %lu 插件 · 模型 %@",
+                      memMB, therm, (unsigned long)pluginCount,
+                      [WGPCommon stringForKey:kWGPPrefAIModel defaultValue:@"未选"]];
+    metricLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
     metricLbl.textColor = [UIColor secondaryLabelColor];
+    metricLbl.lineBreakMode = NSLineBreakByTruncatingTail;
     metricLbl.translatesAutoresizingMaskIntoConstraints = NO;
 
     UILabel *statusLbl = [[UILabel alloc] init];
-    statusLbl.text = [NSString stringWithFormat:@"主插件: %@   |   修图模块: %@",
+    statusLbl.text = [NSString stringWithFormat:@"WCGlass 主核: %@   |   修图模块: %@",
                       hasWCGlass ? @"运行中" : @"未检出",
                       hasXiuTu ? @"就绪" : @"缺失"];
-    statusLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular];
+    statusLbl.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
     statusLbl.textColor = (hasWCGlass && hasXiuTu) ? [UIColor systemGreenColor] : [UIColor systemOrangeColor];
     statusLbl.translatesAutoresizingMaskIntoConstraints = NO;
 
     [card.contentView addSubview:titleLbl];
+    [card.contentView addSubview:certPill];
     [card.contentView addSubview:metricLbl];
     [card.contentView addSubview:statusLbl];
 
     [NSLayoutConstraint activateConstraints:@[
-        [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:12],
-        [card.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-6],
-        [card.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:16],
-        [card.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-16],
-
         [titleLbl.topAnchor constraintEqualToAnchor:card.contentView.topAnchor constant:14],
         [titleLbl.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor constant:16],
-        [titleLbl.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-16],
 
-        [metricLbl.topAnchor constraintEqualToAnchor:titleLbl.bottomAnchor constant:5],
+        [certPill.centerYAnchor constraintEqualToAnchor:titleLbl.centerYAnchor],
+        [certPill.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-14],
+        [certPill.heightAnchor constraintEqualToConstant:22],
+        [titleLbl.trailingAnchor constraintLessThanOrEqualToAnchor:certPill.leadingAnchor constant:-8],
+
+        [metricLbl.topAnchor constraintEqualToAnchor:titleLbl.bottomAnchor constant:6],
         [metricLbl.leadingAnchor constraintEqualToAnchor:titleLbl.leadingAnchor],
+        [metricLbl.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-16],
 
         [statusLbl.topAnchor constraintEqualToAnchor:metricLbl.bottomAnchor constant:5],
         [statusLbl.leadingAnchor constraintEqualToAnchor:titleLbl.leadingAnchor],
+        [statusLbl.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-14],
     ]];
 
-    self.tableView.tableHeaderView = container;
+    return card;
 }
 
-- (void)onClose {
-    if (self.presentingViewController) {
-        [self dismissViewControllerAnimated:YES completion:nil];
-    } else {
-        [self.navigationController popViewControllerAnimated:YES];
+#pragma mark - All Modules (WCGlass 5.0.0 Mirror Hierarchy)
+
+- (NSArray<NSDictionary *> *)buildSectionSpecs {
+    __weak WGPControlCenterViewController *weakSelf = self;
+
+    // Group 1: Visual & Chat Atmosphere
+    WGPGlassRowItem *bubbleRow = [WGPGlassRowItem navItemWithIcon:@"bubble.left.and.bubble.right.fill"
+                                                            title:@"液态玻璃气泡"
+                                                         subtitle:@"25色果冻 / 本地PNG导入 / 按人专属配色"
+                                                           detail:[[WGPBubbleEngine shared] briefStatusSummary]
+                                                         keywords:@"气泡 果冻 jellydot png 相册 导入 颜色 按人 专属 液态玻璃"
+                                                            onTap:^{
+        WGPBubbleStudioViewController *vc = [[WGPBubbleStudioViewController alloc] init];
+        [weakSelf.navigationController pushViewController:vc animated:YES];
+    }];
+
+    WGPGlassRowItem *backdropRow = [WGPGlassRowItem navItemWithIcon:@"sparkles"
+                                                              title:@"动态极光背景"
+                                                           subtitle:@"7套流体极光 / 自定义壁纸模糊 / 暗角压暗"
+                                                             detail:[[WGPBackdropEngine shared] briefStatusSummary]
+                                                           keywords:@"背景 极光 动态 壁纸 模糊 暗角 aurora 流体"
+                                                              onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPBackdropStudioViewController alloc] init] animated:YES];
+    }];
+
+    WGPGlassRowItem *motionRow = [WGPGlassRowItem navItemWithIcon:@"wand.and.stars"
+                                                            title:@"微交互与触感"
+                                                         subtitle:@"气泡弹簧动效 / Taptic触感 / 输入栏流光"
+                                                           detail:[[WGPMotionHaptics shared] briefStatusSummary]
+                                                         keywords:@"动效 弹簧 震动 触感 taptic 马达 输入框 流光 呼吸"
+                                                            onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPMotionPageViewController alloc] init] animated:YES];
+    }];
+
+    // Group 2: AI Copilot 2.0 & Productivity
+    NSString *curModel = [WGPCommon stringForKey:kWGPPrefAIModel defaultValue:@"deepseek-chat"];
+    NSString *shortModel = curModel.length > 16 ? [[curModel substringToIndex:15] stringByAppendingString:@"…"] : curModel;
+    WGPGlassRowItem *aiRow = [WGPGlassRowItem navItemWithIcon:@"cpu"
+                                                        title:@"AI 聊天副驾"
+                                                     subtitle:@"一键拉取模型 / 流式输出 / 识图 / 快捷人设"
+                                                       detail:shortModel
+                                                     keywords:@"ai 模型 拉取 models key api deepseek openai gemini 流式 识图 vision 人设 翻译 润色 帮回 总结"
+                                                        onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPAIPageViewController alloc] init] animated:YES];
+    }];
+
+    WGPGlassRowItem *fetchModelRow = [WGPGlassRowItem navItemWithIcon:@"arrow.triangle.2.circlepath.circle"
+                                                                title:@"AI 一键拉取模型"
+                                                             subtitle:@"直连接口拉取全部可用模型，支持关键词秒搜切换"
+                                                               detail:[NSString stringWithFormat:@"%lu 缓存", (unsigned long)[[WGPAICopilot shared] cachedModelList].count]
+                                                             keywords:@"ai 拉取 模型 列表 切换 search models"
+                                                                onTap:^{
+        [[WGPAICopilot shared] presentModelPickerFromViewController:weakSelf onSelected:^(__unused NSString *m) {
+            [weakSelf rebuildMainContent];
+        }];
+    }];
+
+    WGPGlassRowItem *exportRow = [WGPGlassRowItem navItemWithIcon:@"calendar.badge.clock"
+                                                            title:@"导出与日程待办"
+                                                         subtitle:@"液态玻璃长图 / Markdown归档 / AI提取日程"
+                                                           detail:[NSString stringWithFormat:@"%lu 待办", (unsigned long)[[WGPExportAndCalendar shared] savedTodos].count]
+                                                         keywords:@"导出 聊天记录 长图 markdown txt 日程 待办 日历 calendar ics"
+                                                            onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPExportTodoPageViewController alloc] init] animated:YES];
+    }];
+
+    // Group 3: Privacy & Anti-Mis-send
+    WGPGlassRowItem *privacyRow = [WGPGlassRowItem navItemWithIcon:@"lock.shield.fill"
+                                                             title:@"隐私与防误发护盾"
+                                                          subtitle:@"防发错群锁 / Face ID单聊锁 / 脱敏截图"
+                                                            detail:[[WGPPrivacyGuard shared] briefStatusSummary]
+                                                          keywords:@"隐私 防错群 二次确认 面容 faceid 锁 脱敏 截图 打码"
+                                                             onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPPrivacyPageViewController alloc] init] animated:YES];
+    }];
+
+    BOOL stealth = [[WGPBackupManager shared] isStealthModeActive];
+    WGPGlassRowItem *stealthRow = [WGPGlassRowItem switchItemWithIcon:@"eye.slash.fill"
+                                                                title:@"一键纯净伪装模式"
+                                                             subtitle:stealth ? @"伪装中：关闭后立即无损恢复全部皮肤与气泡" : @"防社死：暂存全部美化一键切回纯净原生微信"
+                                                                 isOn:stealth
+                                                             keywords:@"伪装 社死 纯净 隐藏 恢复 原生"
+                                                             onChange:^(__unused BOOL isOn) {
+        [[WGPBackupManager shared] toggleStealthMode];
+        [[WGPBubbleEngine shared] refreshVisibleChatBubbles];
+        [[WGPBackdropEngine shared] refreshActiveBackdrop];
+        [[WGPMotionHaptics shared] refreshInputBarGlow];
+        [weakSelf rebuildMainContent];
+    }];
+    if (stealth) {
+        stealthRow.iconTintColor = [UIColor systemOrangeColor];
+        stealthRow.titleColor = [UIColor systemOrangeColor];
     }
-}
 
-#pragma mark - UITableViewDataSource
+    // Group 4: Backup, Cert & Maintenance
+    WGPGlassRowItem *backupRow = [WGPGlassRowItem navItemWithIcon:@"icloud.and.arrow.up.fill"
+                                                            title:@"备份 / 恢复 / 主题快照"
+                                                         subtitle:@"昼夜自动切肤 / 本地 .wgpbackup / WebDAV 云同步"
+                                                           detail:[NSString stringWithFormat:@"%lu 套", (unsigned long)[WGPBackupManager shared].savedPresetNames.count]
+                                                         keywords:@"备份 恢复 快照 预设 昼夜 深色 浅色 webdav 坚果云 icloud"
+                                                            onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPBackupPageViewController alloc] init] animated:YES];
+    }];
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return WGPSectionCount;
-}
+    WGPGlassRowItem *sysRow = [WGPGlassRowItem navItemWithIcon:@"checkmark.seal.fill"
+                                                         title:@"证书、缓存与冲突雷达"
+                                                      subtitle:@"自签证书倒计时 / 安全清垃圾 / 多插件冲突审计"
+                                                        detail:[WGPSystemTools certificateShortBadgeText]
+                                                      keywords:@"证书 到期 倒计时 自签 lcsign 缓存 清理 垃圾 冲突 雷达 插件 诊断"
+                                                         onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPSystemToolsPageViewController alloc] init] animated:YES];
+    }];
 
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    switch (section) {
-        case WGPSectionOverview:         return @"快捷开关";
-        case WGPSectionBubbles:          return @"液态玻璃气泡工坊（独立零商店限制）";
-        case WGPSectionAI:               return @"BYOK AI 聊天副驾";
-        case WGPSectionPresetsAndBackup: return @"整套主题快照与云端备份";
-        case WGPSectionStealthAndPerf:   return @"隐私防社死与性能守护";
-        case WGPSectionDiagnostics:      return @"多插件冲突审计与安全模式";
-        default: return nil;
-    }
-}
+    WGPGlassRowItem *generalRow = [WGPGlassRowItem navItemWithIcon:@"gearshape.2.fill"
+                                                             title:@"呼出入口与稳定守护"
+                                                          subtitle:@"AI+悬浮胶囊 / 三指双击 / 发热降帧 / 崩溃看门狗"
+                                                            detail:nil
+                                                          keywords:@"悬浮 胶囊 三指 双击 手势 发热 内存 崩溃 安全模式 看门狗"
+                                                             onTap:^{
+        [weakSelf.navigationController pushViewController:[[WGPGeneralPageViewController alloc] init] animated:YES];
+    }];
 
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == WGPSectionOverview) {
-        return @"全局任意页面三指双击即可唤起本控制台；进入单聊/群聊页面后，右侧贴边悬浮胶囊可直达 AI 摘要与润色。";
-    }
-    if (section == WGPSectionDiagnostics) {
-        return @"纯原生 UIKit + Objective-C Runtime 实现，零 Substrate 强依赖，兼容 LCsign 自签与越狱环境。";
-    }
-    return nil;
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    switch (section) {
-        case WGPSectionOverview:         return 2;
-        case WGPSectionBubbles:          return 2;
-        case WGPSectionAI:               return 5;
-        case WGPSectionPresetsAndBackup: return 6;
-        case WGPSectionStealthAndPerf:   return 3;
-        case WGPSectionDiagnostics:      return 4;
-        default: return 0;
-    }
-}
-
-- (UISwitch *)makeSwitchForPref:(NSString *)prefKey defaultVal:(BOOL)defVal tag:(NSInteger)tag {
-    UISwitch *sw = [[UISwitch alloc] init];
-    sw.on = [WGPCommon boolForKey:prefKey defaultValue:defVal];
-    sw.tag = tag;
-    [sw addTarget:self action:@selector(onSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-    return sw;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-
-    switch (indexPath.section) {
-        case WGPSectionOverview: {
-            if (indexPath.row == 0) {
-                cell.textLabel.text = @"聊天页 AI 悬浮胶囊";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefFloatingPillEnabled defaultVal:YES tag:100];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            } else {
-                cell.textLabel.text = @"全局三指双击呼出控制台";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefGestureEnabled defaultVal:YES tag:101];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            }
-            break;
-        }
-        case WGPSectionBubbles: {
-            if (indexPath.row == 0) {
-                cell.textLabel.text = @"启用独立液态玻璃气泡";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefBubbleEnabled defaultVal:NO tag:105];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            } else {
-                cell.textLabel.text = @"打开气泡工坊（25色果冻 / 本地 PNG 导入）";
-                cell.detailTextLabel.text = [[WGPBubbleEngine shared] briefStatusSummary];
-            }
-            break;
-        }
-        case WGPSectionAI: {
-            if (indexPath.row == 0) {
-                cell.textLabel.text = @"立即打开 AI 快捷面板";
-                cell.detailTextLabel.text = @"摘要 / 润色 / 翻译";
-            } else if (indexPath.row == 1) {
-                cell.textLabel.text = @"一键选择常用模型预设";
-                cell.detailTextLabel.text = @"DeepSeek / OpenAI / Gemini";
-            } else if (indexPath.row == 2) {
-                cell.textLabel.text = @"API 接口与 Key 配置";
-                NSString *key = [WGPCommon stringForKey:kWGPPrefAIAPIKey defaultValue:@""];
-                cell.detailTextLabel.text = key.length > 0 ? @"已配置" : @"未填写";
-            } else if (indexPath.row == 3) {
-                cell.textLabel.text = @"默认群聊总结条数";
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld 条", (long)[WGPCommon integerForKey:kWGPPrefAISummaryCount defaultValue:60]];
-            } else {
-                cell.textLabel.text = @"测试 AI 接口连通性";
-                cell.detailTextLabel.text = [WGPCommon stringForKey:kWGPPrefAIModel defaultValue:@"deepseek-chat"];
-            }
-            break;
-        }
-        case WGPSectionPresetsAndBackup: {
-            if (indexPath.row == 0) {
-                cell.textLabel.text = @"保存当前 WCGlass 为命名快照";
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"已存 %lu 套", (unsigned long)[WGPBackupManager shared].savedPresetNames.count];
-            } else if (indexPath.row == 1) {
-                cell.textLabel.text = @"切换 / 管理已存主题快照";
-                cell.detailTextLabel.text = @"一键换肤";
-            } else if (indexPath.row == 2) {
-                cell.textLabel.text = @"跟随系统浅色/深色自动切快照";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefAutoThemeSwitchEnabled defaultVal:NO tag:102];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            } else if (indexPath.row == 3) {
-                cell.textLabel.text = @"绑定日间 / 夜间预设";
-                NSString *l = [WGPCommon stringForKey:kWGPPrefLightPresetName defaultValue:@"未设"];
-                NSString *d = [WGPCommon stringForKey:kWGPPrefDarkPresetName defaultValue:@"未设"];
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ / %@", l, d];
-            } else if (indexPath.row == 4) {
-                cell.textLabel.text = @"本地导出 / 导入 .wgpbackup";
-                cell.detailTextLabel.text = @"文件 App / iCloud";
-            } else {
-                cell.textLabel.text = @"WebDAV 云端配置同步";
-                NSString *u = [WGPCommon stringForKey:kWGPPrefWebDAVURL defaultValue:@""];
-                cell.detailTextLabel.text = u.length > 0 ? @"推送 / 拉取" : @"未配置";
-            }
-            break;
-        }
-        case WGPSectionStealthAndPerf: {
-            if (indexPath.row == 0) {
-                BOOL active = [[WGPBackupManager shared] isStealthModeActive];
-                cell.textLabel.text = active ? @"退出纯净伪装模式（恢复原皮肤）" : @"一键进入纯净伪装模式（防社死）";
-                cell.textLabel.textColor = active ? [UIColor systemOrangeColor] : [UIColor labelColor];
-                cell.detailTextLabel.text = active ? @"伪装中" : @"关闭";
-            } else if (indexPath.row == 1) {
-                cell.textLabel.text = @"后台内存瘦身与发热守护";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefThermalGuardEnabled defaultVal:YES tag:103];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            } else {
-                cell.textLabel.text = @"立即清理 URL 与临时缓存";
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"当前 %.0f MB", [WGPCommon currentMemoryFootprintMB]];
-            }
-            break;
-        }
-        case WGPSectionDiagnostics: {
-            if (indexPath.row == 0) {
-                cell.textLabel.text = @"启动崩溃安全模式看门狗";
-                cell.accessoryView = [self makeSwitchForPref:kWGPPrefSafeModeEnabled defaultVal:YES tag:104];
-                cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            } else if (indexPath.row == 1) {
-                cell.textLabel.text = @"查看完整多插件与 Hook 冲突报告";
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu 插件", (unsigned long)[WGPDiagnostics loadedThirdPartyDylibs].count];
-            } else if (indexPath.row == 2) {
-                cell.textLabel.text = @"复制诊断报告到剪贴板";
-                cell.detailTextLabel.text = @"便于排障";
-            } else {
-                cell.textLabel.text = @"重置崩溃计数器";
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"计数 %ld", (long)[WGPDiagnostics consecutiveCrashCount]];
-            }
-            break;
-        }
-    }
-    return cell;
-}
-
-- (void)onSwitchChanged:(UISwitch *)sw {
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    switch (sw.tag) {
-        case 100: [ud setBool:sw.isOn forKey:kWGPPrefFloatingPillEnabled]; break;
-        case 101: [ud setBool:sw.isOn forKey:kWGPPrefGestureEnabled]; break;
-        case 102: [ud setBool:sw.isOn forKey:kWGPPrefAutoThemeSwitchEnabled]; break;
-        case 103: [ud setBool:sw.isOn forKey:kWGPPrefThermalGuardEnabled]; break;
-        case 104: [ud setBool:sw.isOn forKey:kWGPPrefSafeModeEnabled]; break;
-        case 105:
-            [ud setBool:sw.isOn forKey:kWGPPrefBubbleEnabled];
-            [[WGPBubbleEngine shared] refreshVisibleChatBubbles];
-            break;
-    }
-    [ud synchronize];
-    [WGPCommon hapticLight];
-    [[NSNotificationCenter defaultCenter] postNotificationName:@"WGPPreferencesDidChange" object:nil];
-    if (sw.tag == 105) {
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:WGPSectionBubbles] withRowAnimation:UITableViewRowAnimationNone];
-    }
-}
-
-#pragma mark - UITableViewDelegate
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    [WGPCommon hapticLight];
-
-    switch (indexPath.section) {
-        case WGPSectionBubbles:
-            if (indexPath.row == 1) {
-                WGPBubbleStudioViewController *studio = [[WGPBubbleStudioViewController alloc] init];
-                [self.navigationController pushViewController:studio animated:YES];
-            }
-            break;
-
-        case WGPSectionAI:
-            if (indexPath.row == 0) {
-                [[WGPAICopilot shared] presentChatActionSheetForChatVC:[WGPWeChatBridge currentChatViewController]];
-            } else if (indexPath.row == 1) {
-                [self showAIProviderTemplates];
-            } else if (indexPath.row == 2) {
-                [self showAIConfigDialog];
-            } else if (indexPath.row == 3) {
-                [self showSummaryCountPicker];
-            } else {
-                [WGPCommon showToast:@"正在测试 AI 连通性..."];
-                [[WGPAICopilot shared] testConnectionWithCompletion:^(NSString * _Nullable reply, NSError * _Nullable error) {
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        if (error) {
-                            [self showAlert:@"连接失败" message:error.localizedDescription];
-                        } else {
-                            [self showAlert:@"连接成功" message:[NSString stringWithFormat:@"模型回复：%@", reply]];
-                        }
-                    });
-                }];
-            }
-            break;
-
-        case WGPSectionPresetsAndBackup:
-            if (indexPath.row == 0) {
-                [self showSavePresetDialog];
-            } else if (indexPath.row == 1) {
-                [self showManagePresetsSheet];
-            } else if (indexPath.row == 3) {
-                [self showBindDayNightPresetSheet];
-            } else if (indexPath.row == 4) {
-                [self showLocalBackupSheet];
-            } else if (indexPath.row == 5) {
-                [self showWebDAVSheet];
-            }
-            break;
-
-        case WGPSectionStealthAndPerf:
-            if (indexPath.row == 0) {
-                [[WGPBackupManager shared] toggleStealthMode];
-                [self.tableView reloadData];
-            } else if (indexPath.row == 2) {
-                [[NSURLCache sharedURLCache] removeAllCachedResponses];
-                [self setupStatusHeader];
-                [self.tableView reloadData];
-                [WGPCommon showToast:@"已释放 URL 缓存"];
-            }
-            break;
-
-        case WGPSectionDiagnostics:
-            if (indexPath.row == 1) {
-                [self showDiagnosticReportSheet];
-            } else if (indexPath.row == 2) {
-                [UIPasteboard generalPasteboard].string = [WGPDiagnostics generateFullDiagnosticReport];
-                [WGPCommon showToast:@"诊断报告已复制"];
-            } else if (indexPath.row == 3) {
-                [WGPDiagnostics resetCrashCounter];
-                [self.tableView reloadData];
-                [WGPCommon showToast:@"崩溃计数器已清零"];
-            }
-            break;
-    }
-}
-
-#pragma mark - Dialogs & Sheets
-
-- (void)presentSafely:(UIViewController *)vc {
-    if (vc.popoverPresentationController && !vc.popoverPresentationController.sourceView && !vc.popoverPresentationController.barButtonItem) {
-        vc.popoverPresentationController.sourceView = self.view;
-        vc.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width * 0.5, self.view.bounds.size.height * 0.5, 1, 1);
-        vc.popoverPresentationController.permittedArrowDirections = 0;
-    }
-    [self presentViewController:vc animated:YES completion:nil];
-}
-
-- (void)showAlert:(NSString *)title message:(NSString *)msg {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)showAIProviderTemplates {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"选择 AI 接口模板"
-                                                              message:@"选择后自动填入 Base URL 与推荐模型，只需补充 API Key"
-                                                       preferredStyle:UIAlertControllerStyleActionSheet];
-    NSArray<NSArray<NSString *> *> *providers = @[
-        @[@"DeepSeek 官方", @"https://api.deepseek.com/v1", @"deepseek-chat"],
-        @[@"OpenAI 官方", @"https://api.openai.com/v1", @"gpt-4o-mini"],
-        @[@"Google Gemini (OpenAI 兼容)", @"https://generativelanguage.googleapis.com/v1beta/openai", @"gemini-2.5-flash"],
-        @[@"硅基流动 SiliconFlow", @"https://api.siliconflow.cn/v1", @"Qwen/Qwen2.5-72B-Instruct"],
-        @[@"局域网 Ollama (免 Key)", @"http://192.168.1.100:11434/v1", @"qwen2.5:14b"]
+    return @[
+        @{@"title": @"视觉与聊天气氛", @"items": @[bubbleRow, backdropRow, motionRow]},
+        @{@"title": @"AI 副驾与效率", @"items": @[aiRow, fetchModelRow, exportRow]},
+        @{@"title": @"隐私与防社死", @"items": @[privacyRow, stealthRow]},
+        @{@"title": @"关于与维护", @"items": @[backupRow, sysRow, generalRow], @"footer": @"全局任意页面三指双击可随时呼出；进入单聊/群聊后，点击右侧 AI+ 悬浮胶囊直达 AI 摘要、人设秒回、识图、导出与脱敏截图。"},
     ];
-    for (NSArray<NSString *> *p in providers) {
-        [ac addAction:[UIAlertAction actionWithTitle:p[0] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-            [ud setObject:p[1] forKey:kWGPPrefAIBaseURL];
-            [ud setObject:p[2] forKey:kWGPPrefAIModel];
-            [ud synchronize];
-            [self.tableView reloadData];
-            [WGPCommon showToast:[NSString stringWithFormat:@"已套用 %@，请继续填写 API Key", p[0]]];
-            [self showAIConfigDialog];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
 }
 
-- (void)showAIConfigDialog {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"配置 AI 接口 (BYOK)"
-                                                              message:@"支持任意 OpenAI 兼容接口"
-                                                       preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Base URL (如 https://api.deepseek.com/v1)";
-        tf.text = [WGPCommon stringForKey:kWGPPrefAIBaseURL defaultValue:@""];
-        tf.keyboardType = UIKeyboardTypeURL;
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"API Key (sk-...)";
-        tf.text = [WGPCommon stringForKey:kWGPPrefAIAPIKey defaultValue:@""];
-        tf.secureTextEntry = YES;
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"模型名 (如 deepseek-chat / gpt-4o-mini)";
-        tf.text = [WGPCommon stringForKey:kWGPPrefAIModel defaultValue:@""];
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-        [ud setObject:(ac.textFields[0].text ?: @"") forKey:kWGPPrefAIBaseURL];
-        [ud setObject:(ac.textFields[1].text ?: @"") forKey:kWGPPrefAIAPIKey];
-        [ud setObject:(ac.textFields[2].text ?: @"") forKey:kWGPPrefAIModel];
-        [ud synchronize];
-        [self.tableView reloadData];
-        [WGPCommon showToast:@"AI 配置已保存"];
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
+- (void)rebuildMainContent {
+    [self clearContentStack];
+    NSString *q = self.searchQuery.lowercaseString;
 
-- (void)showSummaryCountPicker {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"默认总结消息条数" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSNumber *n in @[@30, @60, @100, @150]) {
-        [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"最近 %@ 条", n] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [[NSUserDefaults standardUserDefaults] setInteger:n.integerValue forKey:kWGPPrefAISummaryCount];
-            [self.tableView reloadData];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)showSavePresetDialog {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"保存整套 WCGlass 快照"
-                                                              message:@"自动保存当前全部顶栏/底栏/输入框/气泡/分组配置"
-                                                       preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"预设名称（如：日间极简 / 暗黑流光）";
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        NSString *name = [ac.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (name.length == 0) return;
-        if ([[WGPBackupManager shared] saveCurrentAsPresetNamed:name]) {
-            [self.tableView reloadData];
-            [WGPCommon showToast:[NSString stringWithFormat:@"已保存预设「%@」", name]];
+    if (q.length == 0) {
+        [self addCustomCardView:[self buildLiquidStatusBanner]];
+        for (NSDictionary *sec in [self buildSectionSpecs]) {
+            WGPGlassCardGroup *g = [[WGPGlassCardGroup alloc] initWithTitle:sec[@"title"]
+                                                                     footer:sec[@"footer"]
+                                                                      items:sec[@"items"]];
+            [self addCardGroup:g];
         }
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
-
-- (void)showManagePresetsSheet {
-    NSArray<NSString *> *names = [[WGPBackupManager shared] savedPresetNames];
-    if (names.count == 0) {
-        [WGPCommon showToast:@"还没有已保存的快照，请先保存一套"];
-        return;
-    }
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"切换或删除主题快照" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *name in names) {
-        [ac addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"应用「%@」", name] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            if ([[WGPBackupManager shared] applyPresetNamed:name]) {
-                [WGPCommon showToast:[NSString stringWithFormat:@"已应用预设「%@」（部分布局重启微信生效）", name]];
-            }
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:@"删除某个快照..." style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
-        UIAlertController *del = [UIAlertController alertControllerWithTitle:@"选择要删除的快照" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-        for (NSString *name in names) {
-            [del addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *da) {
-                [[WGPBackupManager shared] deletePresetNamed:name];
-                [self.tableView reloadData];
-                [WGPCommon showToast:[NSString stringWithFormat:@"已删除「%@」", name]];
-            }]];
-        }
-        [del addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-        [self presentSafely:del];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)showBindDayNightPresetSheet {
-    NSArray<NSString *> *names = [[WGPBackupManager shared] savedPresetNames];
-    if (names.count == 0) {
-        [WGPCommon showToast:@"请先保存至少一套主题快照"];
-        return;
-    }
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"绑定浅色 / 深色自动预设" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"设置浅色（日间）预设" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [self pickPresetForKey:kWGPPrefLightPresetName title:@"选择浅色预设"];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"设置深色（夜间）预设" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [self pickPresetForKey:kWGPPrefDarkPresetName title:@"选择深色预设"];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)pickPresetForKey:(NSString *)key title:(NSString *)title {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (NSString *n in [[WGPBackupManager shared] savedPresetNames]) {
-        [ac addAction:[UIAlertAction actionWithTitle:n style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-            [[NSUserDefaults standardUserDefaults] setObject:n forKey:key];
-            [self.tableView reloadData];
-        }]];
-    }
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)showLocalBackupSheet {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"本地备份与恢复" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"导出 .wgpbackup 到文件 / iCloud / 分享" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        NSURL *url = [[WGPBackupManager shared] exportBackupFileToTemp];
-        if (!url) {
-            [WGPCommon showToast:@"导出失败"];
-            return;
-        }
-        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
-        if (share.popoverPresentationController) {
-            share.popoverPresentationController.sourceView = self.view;
-            share.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width * 0.5, self.view.bounds.size.height * 0.5, 1, 1);
-        }
-        [self presentViewController:share animated:YES completion:nil];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"从文件 App 导入 .wgpbackup 恢复" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem]];
-        picker.delegate = self;
-        picker.allowsMultipleSelection = NO;
-        [self presentViewController:picker animated:YES completion:nil];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
-
-- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    NSURL *u = urls.firstObject;
-    if (!u) return;
-    NSError *err = nil;
-    if ([[WGPBackupManager shared] importBackupFromURL:u error:&err]) {
-        [WGPCommon showToast:@"配置导入成功（部分样式重启微信后生效）"];
     } else {
-        [self showAlert:@"导入失败" message:err.localizedDescription ?: @"未知错误"];
+        NSMutableArray<WGPGlassRowItem *> *matched = [NSMutableArray array];
+        for (NSDictionary *sec in [self buildSectionSpecs]) {
+            for (WGPGlassRowItem *it in sec[@"items"]) {
+                NSString *hay = [NSString stringWithFormat:@"%@ %@ %@ %@",
+                                 it.title ?: @"", it.subtitle ?: @"", it.detailText ?: @"", it.searchKeywords ?: @""].lowercaseString;
+                if ([hay rangeOfString:q].location != NSNotFound) {
+                    [matched addObject:it];
+                }
+            }
+        }
+        if (matched.count == 0) {
+            [matched addObject:[WGPGlassRowItem navItemWithIcon:@"magnifyingglass"
+                                                          title:[NSString stringWithFormat:@"未找到包含「%@」的设置项", self.searchQuery]
+                                                       subtitle:@"试试搜索：气泡 / 模型 / 极光 / 证书 / 缓存 / 截图 / 面容 / 触感"
+                                                         detail:nil
+                                                       keywords:nil
+                                                          onTap:^{}]];
+        }
+        [self addCardGroup:[[WGPGlassCardGroup alloc] initWithTitle:[NSString stringWithFormat:@"搜索结果 (%lu)", (unsigned long)matched.count]
+                                                             footer:nil
+                                                              items:matched]];
     }
 }
 
-- (void)showWebDAVSheet {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"WebDAV 云端配置同步"
-                                                              message:@"支持坚果云 / Alist / Nextcloud / 群晖"
-                                                       preferredStyle:UIAlertControllerStyleActionSheet];
-    [ac addAction:[UIAlertAction actionWithTitle:@"配置 WebDAV 服务器地址与账号" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [self showWebDAVConfigDialog];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"立即上传备份到云端" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [WGPCommon showToast:@"正在上传到 WebDAV..."];
-        [[WGPBackupManager shared] uploadBackupToWebDAVWithCompletion:^(BOOL ok, NSString *msg) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self showAlert:(ok ? @"上传成功" : @"上传失败") message:msg];
-            });
-        }];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"从云端拉取并还原配置" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        [WGPCommon showToast:@"正在从 WebDAV 还原..."];
-        [[WGPBackupManager shared] restoreBackupFromWebDAVWithCompletion:^(BOOL ok, NSString *msg) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self showAlert:(ok ? @"还原成功" : @"还原失败") message:msg];
-            });
-        }];
-    }]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentSafely:ac];
-}
+#pragma mark - Diagnostics Report Subpage (Right "日志" Capsule)
 
-- (void)showWebDAVConfigDialog {
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"WebDAV 配置" message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"URL (如 https://dav.jianguoyun.com/dav/WCGlass/)";
-        tf.text = [WGPCommon stringForKey:kWGPPrefWebDAVURL defaultValue:@""];
-        tf.keyboardType = UIKeyboardTypeURL;
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"用户名 / 邮箱";
-        tf.text = [WGPCommon stringForKey:kWGPPrefWebDAVUser defaultValue:@""];
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"应用专用密码";
-        tf.text = [WGPCommon stringForKey:kWGPPrefWebDAVPass defaultValue:@""];
-        tf.secureTextEntry = YES;
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
-        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-        [ud setObject:(ac.textFields[0].text ?: @"") forKey:kWGPPrefWebDAVURL];
-        [ud setObject:(ac.textFields[1].text ?: @"") forKey:kWGPPrefWebDAVUser];
-        [ud setObject:(ac.textFields[2].text ?: @"") forKey:kWGPPrefWebDAVPass];
-        [ud synchronize];
-        [self.tableView reloadData];
-        [WGPCommon showToast:@"WebDAV 配置已保存"];
-    }]];
-    [self presentViewController:ac animated:YES completion:nil];
-}
+- (void)pushDiagnosticReportPage {
+    WGPGlassPageViewController *vc = [[WGPGlassPageViewController alloc] initWithPageTitle:@"运行日志与诊断" rightTitle:@"复制" showSearchBar:NO];
+    NSString *rep = [WGPDiagnostics generateFullDiagnosticReport];
 
-- (void)showDiagnosticReportSheet {
-    NSString *report = [WGPDiagnostics generateFullDiagnosticReport];
-    UIViewController *vc = [[UIViewController alloc] init];
-    vc.title = @"运行诊断与冲突审计";
-    vc.view.backgroundColor = [UIColor systemBackgroundColor];
-
-    UITextView *tv = [[UITextView alloc] initWithFrame:vc.view.bounds];
-    tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    UITextView *tv = [[UITextView alloc] init];
     tv.editable = NO;
-    tv.font = [UIFont monospacedSystemFontOfSize:12.5 weight:UIFontWeightRegular];
+    tv.scrollEnabled = NO;
+    tv.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+    tv.layer.cornerRadius = 20.0;
+    tv.font = [UIFont monospacedSystemFontOfSize:12.0 weight:UIFontWeightRegular];
+    tv.textColor = [UIColor labelColor];
     tv.textContainerInset = UIEdgeInsetsMake(16, 14, 16, 14);
-    tv.text = report;
-    [vc.view addSubview:tv];
+    tv.text = rep;
+
+    [vc loadViewIfNeeded];
+    [vc addCustomCardView:tv];
+    [vc.glassNavBar.rightButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+        [UIPasteboard generalPasteboard].string = rep;
+        [WGPCommon hapticLight];
+        [WGPCommon showToast:@"完整诊断日志已复制到剪贴板"];
+    }] forControlEvents:UIControlEventTouchUpInside];
 
     [self.navigationController pushViewController:vc animated:YES];
 }

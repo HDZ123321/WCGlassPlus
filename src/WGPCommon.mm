@@ -1,7 +1,7 @@
 #import "WGPCommon.h"
 #import <mach/mach.h>
 
-NSString * const kWGPVersion                    = @"1.1.0";
+NSString * const kWGPVersion                    = @"2.0.0";
 
 NSString * const kWGPPrefFloatingPillEnabled    = @"wgp_floating_pill_enabled";
 NSString * const kWGPPrefGestureEnabled         = @"wgp_gesture_enabled";
@@ -17,6 +17,9 @@ NSString * const kWGPPrefAIAPIKey               = @"wgp_ai_api_key";
 NSString * const kWGPPrefAIModel                = @"wgp_ai_model";
 NSString * const kWGPPrefAISystemPrompt         = @"wgp_ai_system_prompt";
 NSString * const kWGPPrefAISummaryCount         = @"wgp_ai_summary_count";
+NSString * const kWGPPrefAIStreamEnabled        = @"wgp_ai_stream_enabled";
+NSString * const kWGPPrefAICachedModels         = @"wgp_ai_cached_models";
+NSString * const kWGPPrefAICustomPersonas       = @"wgp_ai_custom_personas";
 
 NSString * const kWGPPrefWebDAVURL              = @"wgp_webdav_url";
 NSString * const kWGPPrefWebDAVUser             = @"wgp_webdav_user";
@@ -38,6 +41,27 @@ NSString * const kWGPPrefBubbleReceiverFlipX      = @"wgp_bubble_receiver_flip_x
 NSString * const kWGPPrefBubbleCustomCapRatio     = @"wgp_bubble_custom_cap_ratio";
 NSString * const kWGPPrefBubbleCustomFitMode      = @"wgp_bubble_custom_fit_mode";
 NSString * const kWGPPrefBubbleTextMode           = @"wgp_bubble_text_mode";
+NSString * const kWGPPrefPerChatThemes            = @"wgp_per_chat_themes";
+
+NSString * const kWGPPrefBackdropEnabled          = @"wgp_backdrop_enabled";
+NSString * const kWGPPrefBackdropPresetIdx        = @"wgp_backdrop_preset_idx";
+NSString * const kWGPPrefBackdropAnimate          = @"wgp_backdrop_animate";
+NSString * const kWGPPrefBackdropBlur             = @"wgp_backdrop_blur";
+NSString * const kWGPPrefBackdropDim              = @"wgp_backdrop_dim";
+
+NSString * const kWGPPrefMotionBubblePop          = @"wgp_motion_bubble_pop";
+NSString * const kWGPPrefMotionPopStrength        = @"wgp_motion_pop_strength";
+NSString * const kWGPPrefHapticsTabSwitch         = @"wgp_haptics_tab_switch";
+NSString * const kWGPPrefHapticsSendMsg           = @"wgp_haptics_send_msg";
+NSString * const kWGPPrefHapticsStyle             = @"wgp_haptics_style";
+NSString * const kWGPPrefInputBarGlow             = @"wgp_input_bar_glow";
+
+NSString * const kWGPPrefGuardSendConfirmChats    = @"wgp_guard_send_confirm_chats";
+NSString * const kWGPPrefGuardFaceIDChats         = @"wgp_guard_faceid_chats";
+NSString * const kWGPPrefPrivacyBlurNicknames     = @"wgp_privacy_blur_nicknames";
+
+NSString * const kWGPPrefSavedTodos               = @"wgp_saved_todos";
+NSString * const kWGPPrefCertExpiryWarnDays       = @"wgp_cert_expiry_warn_days";
 
 @implementation WGPCommon
 
@@ -54,6 +78,7 @@ NSString * const kWGPPrefBubbleTextMode           = @"wgp_bubble_text_mode";
         kWGPPrefAIModel: @"deepseek-chat",
         kWGPPrefAISystemPrompt: @"你是集成在微信中的高效中文助手，回答简洁、结构清晰、直击重点。",
         kWGPPrefAISummaryCount: @(60),
+        kWGPPrefAIStreamEnabled: @YES,
         kWGPPrefBubbleEnabled: @NO,
         kWGPPrefBubbleSenderMode: @(0),
         kWGPPrefBubbleReceiverMode: @(0),
@@ -70,6 +95,19 @@ NSString * const kWGPPrefBubbleTextMode           = @"wgp_bubble_text_mode";
         kWGPPrefBubbleCustomCapRatio: @(0.42),
         kWGPPrefBubbleCustomFitMode: @(0),
         kWGPPrefBubbleTextMode: @(0),
+        kWGPPrefBackdropEnabled: @NO,
+        kWGPPrefBackdropPresetIdx: @(0),
+        kWGPPrefBackdropAnimate: @YES,
+        kWGPPrefBackdropBlur: @(0.25),
+        kWGPPrefBackdropDim: @(0.12),
+        kWGPPrefMotionBubblePop: @NO,
+        kWGPPrefMotionPopStrength: @(1),
+        kWGPPrefHapticsTabSwitch: @NO,
+        kWGPPrefHapticsSendMsg: @NO,
+        kWGPPrefHapticsStyle: @(0),
+        kWGPPrefInputBarGlow: @NO,
+        kWGPPrefPrivacyBlurNicknames: @YES,
+        kWGPPrefCertExpiryWarnDays: @(3),
     };
     [ud registerDefaults:defaults];
 }

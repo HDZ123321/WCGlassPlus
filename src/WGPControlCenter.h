@@ -1,11 +1,10 @@
 #pragma once
 
-#import <UIKit/UIKit.h>
+#import "WGPGlassUI.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Registered as a standalone ViewController so both WCPluginsMgr (push) and global gesture (present) work seamlessly.
-@interface WGPControlCenterViewController : UITableViewController <UIDocumentPickerDelegate>
+@interface WGPControlCenterViewController : WGPGlassPageViewController
 
 + (void)presentControlCenter;
 

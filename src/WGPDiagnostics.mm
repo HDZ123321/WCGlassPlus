@@ -1,5 +1,6 @@
 #import "WGPDiagnostics.h"
 #import "WGPCommon.h"
+#import "WGPSystemTools.h"
 #import <mach-o/dyld.h>
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -127,6 +128,7 @@ static BOOL gSafeModeTriggered = NO;
         @[@"BaseMsgContentViewController", @"viewWillLayoutSubviews"],
         @[@"MMInputToolView", @"layoutSubviews"],
         @[@"MMTabBarController", @"viewDidLayoutSubviews"],
+        @[@"CommonMessageCellView", @"updateBgImageView:"],
         @[@"CMessageMgr", @"AsyncOnAddMsg:MsgWrap:"]
     ];
     NSMutableArray<WGPHookAuditItem *> *items = [NSMutableArray array];
@@ -166,9 +168,17 @@ static BOOL gSafeModeTriggered = NO;
         [WGPCommon currentMemoryFootprintMB],
         [WGPCommon thermalStateLabel],
         [WGPCommon isLowPowerMode] ? @"开" : @"关"];
-    [sb appendFormat:@"WCGlass.dylib: %@ | 修图扩展 WCGlassXiuTu.dylib: %@\n\n",
+    [sb appendFormat:@"WCGlass.dylib: %@ | 修图扩展 WCGlassXiuTu.dylib: %@\n",
         [self isWCGlassLoaded] ? @"已加载" : @"未检测到",
         [self isWCGlassXiuTuPresentOnDiskOrLoaded] ? @"就绪" : @"缺失 (请随主插件一同注入)"];
+    [sb appendFormat:@"自签证书状态: %@\n\n", [WGPSystemTools certificateShortBadgeText]];
+
+    NSArray<NSString *> *risks = [WGPSystemTools analyzeMultiPluginConflictRisks];
+    [sb appendString:@"--- 多插件冲突雷达 ---\n"];
+    for (NSString *r in risks) {
+        [sb appendFormat:@"• %@\n", r];
+    }
+    [sb appendString:@"\n"];
 
     NSArray<WGPInjectedPluginInfo *> *plugins = [self loadedThirdPartyDylibs];
     [sb appendFormat:@"--- 同进程第三方插件 (%lu) ---\n", (unsigned long)plugins.count];

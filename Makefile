@@ -5,12 +5,19 @@ LIPO = $(shell xcrun --find lipo)
 OTOOL = $(shell xcrun --find otool)
 
 SRCS = src/WGPCommon.mm \
+       src/WGPGlassUI.mm \
        src/WGPWeChatBridge.mm \
+       src/WGPBubbleEngine.mm \
+       src/WGPBackdropEngine.mm \
+       src/WGPMotionHaptics.mm \
+       src/WGPPrivacyGuard.mm \
+       src/WGPSystemTools.mm \
+       src/WGPExportAndCalendar.mm \
        src/WGPAICopilot.mm \
        src/WGPDiagnostics.mm \
        src/WGPBackupManager.mm \
-       src/WGPBubbleEngine.mm \
        src/WGPBubbleStudio.mm \
+       src/WGPSubPages.mm \
        src/WGPControlCenter.mm \
        src/WGPMain.mm
 
@@ -29,7 +36,9 @@ COMMON_FLAGS = -isysroot $(SDK) \
                -framework CoreGraphics \
                -framework QuartzCore \
                -framework UniformTypeIdentifiers \
-               -framework PhotosUI
+               -framework PhotosUI \
+               -framework LocalAuthentication \
+               -framework EventKit
 
 all: $(TARGET_DYLIB)
 

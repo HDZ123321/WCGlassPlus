@@ -1,11 +1,11 @@
 #pragma once
 
-#import <UIKit/UIKit.h>
+#import "WGPGlassUI.h"
 #import <PhotosUI/PhotosUI.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface WGPBubbleStudioViewController : UIViewController <UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
+@interface WGPBubbleStudioViewController : WGPGlassPageViewController <UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
 
 @end
 

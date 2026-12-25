@@ -30,7 +30,12 @@ static UIUserInterfaceStyle gLastAppliedStyle    = UIUserInterfaceStyleUnspecifi
            [key hasPrefix:@"wclg_"] ||
            [key hasPrefix:@"WCLG"] ||
            [key hasPrefix:@"FLG"] ||
-           [key hasPrefix:@"wgp_bubble_"];
+           [key hasPrefix:@"wgp_bubble_"] ||
+           [key hasPrefix:@"wgp_per_chat_"] ||
+           [key hasPrefix:@"wgp_backdrop_"] ||
+           [key hasPrefix:@"wgp_motion_"] ||
+           [key hasPrefix:@"wgp_haptics_"] ||
+           [key hasPrefix:@"wgp_input_bar_"];
 }
 
 - (id)jsonSafeValue:(id)val {

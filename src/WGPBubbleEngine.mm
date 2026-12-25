@@ -2,6 +2,7 @@
 #import "WGPCommon.h"
 #import "WGPBackupManager.h"
 #import "WGPWeChatBridge.h"
+#import "WGPMotionHaptics.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <cmath>
@@ -250,6 +251,7 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
 @property (nonatomic, assign) BOOL customCacheLoaded;
 @property (nonatomic, assign) NSUInteger generation;
 @property (nonatomic, assign) BOOL hooksInstalled;
+@property (nonatomic, copy, nullable) NSString *currentChatID;
 @end
 
 @implementation WGPBubbleEngine
@@ -731,8 +733,18 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
                         isSender:(BOOL)isSender
                           isDark:(BOOL)isDark
                    isHighlighted:(BOOL)isHighlighted {
+    NSDictionary<NSString *, id> *ovr = [self themeOverrideForChatID:self.currentChatID];
     NSInteger mode = [WGPCommon integerForKey:(isSender ? kWGPPrefBubbleSenderMode : kWGPPrefBubbleReceiverMode)
                                  defaultValue:WGPBubbleRoleModeJellyDot];
+    NSInteger colorIdx = [WGPCommon integerForKey:(isSender ? kWGPPrefBubbleSenderColorIdx : kWGPPrefBubbleReceiverColorIdx)
+                                     defaultValue:(isSender ? 23 : 13)];
+    if (ovr) {
+        NSNumber *ovrCol = isSender ? ovr[@"senderColorIdx"] : ovr[@"receiverColorIdx"];
+        if ([ovrCol isKindOfClass:[NSNumber class]] && ovrCol.integerValue >= 0) {
+            mode = WGPBubbleRoleModeJellyDot;
+            colorIdx = ovrCol.integerValue;
+        }
+    }
     CGFloat opacity = (CGFloat)[WGPCommon doubleForKey:kWGPPrefBubbleOpacity defaultValue:0.78];
     CGFloat gloss   = (CGFloat)[WGPCommon doubleForKey:kWGPPrefBubbleGloss defaultValue:1.0];
     CGFloat radius  = (CGFloat)[WGPCommon doubleForKey:kWGPPrefBubbleCornerRadius defaultValue:18.0];
@@ -741,9 +753,9 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
     NSInteger rw = (NSInteger)llround(MAX(32.0, size.width));
     NSInteger rh = (NSInteger)llround(MAX(28.0, size.height));
 
-    NSString *cacheKey = [NSString stringWithFormat:@"g%lu_%ldx%ld_s%d_d%d_h%d_m%ld",
+    NSString *cacheKey = [NSString stringWithFormat:@"g%lu_%ldx%ld_s%d_d%d_h%d_m%ld_c%ld",
                           (unsigned long)self.generation, (long)rw, (long)rh,
-                          isSender ? 1 : 0, isDark ? 1 : 0, isHighlighted ? 1 : 0, (long)mode];
+                          isSender ? 1 : 0, isDark ? 1 : 0, isHighlighted ? 1 : 0, (long)mode, (long)colorIdx];
     UIImage *cached = [self.renderCache objectForKey:cacheKey];
     if (cached) return cached;
 
@@ -772,8 +784,6 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
     }
 
     if (!result) {
-        NSInteger colorIdx = [WGPCommon integerForKey:(isSender ? kWGPPrefBubbleSenderColorIdx : kWGPPrefBubbleReceiverColorIdx)
-                                         defaultValue:(isSender ? 23 : 13)];
         result = [self renderJellyDotVectorWithSize:CGSizeMake(rw, rh)
                                          colorIndex:colorIdx
                                            isSender:isSender
@@ -821,9 +831,12 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
 
     BOOL enabled = [WGPCommon boolForKey:kWGPPrefBubbleEnabled defaultValue:NO];
     BOOL stealth = [[WGPBackupManager shared] isStealthModeActive];
+    NSDictionary<NSString *, id> *ovr = [self themeOverrideForChatID:self.currentChatID];
+    BOOL forceNativeForChat = [ovr[@"forceNative"] boolValue];
+    BOOL hasChatColorOverride = (ovr != nil && !forceNativeForChat && (ovr[@"senderColorIdx"] != nil || ovr[@"receiverColorIdx"] != nil));
 
-    // If disabled or in stealth mode, cleanly restore original WeChat bubble if we previously styled it
-    if (!enabled || stealth) {
+    // If disabled (without per-chat override), forceNative, or in stealth mode, restore original WeChat bubble
+    if ((!enabled && !hasChatColorOverride) || forceNativeForChat || stealth) {
         if (bgView.image && objc_getAssociatedObject(bgView.image, kWGPRenderedImageTagKey) != nil) {
             UIImage *orig = objc_getAssociatedObject(bgView, kWGPOrigImageBackupKey);
             UIImage *origHL = objc_getAssociatedObject(bgView, kWGPOrigHLBackupKey);
@@ -869,9 +882,10 @@ static void wgpApplyOptionalTextContrast(UIView *cell, BOOL isSender, BOOL isDar
 
     NSInteger rw = (NSInteger)llround(sz.width);
     NSInteger rh = (NSInteger)llround(sz.height);
-    NSString *sig = [NSString stringWithFormat:@"%lu_%ldx%ld_%d_%d_%d",
+    NSString *sig = [NSString stringWithFormat:@"%lu_%ldx%ld_%d_%d_%d_%@",
                      (unsigned long)self.generation, (long)rw, (long)rh,
-                     isSender ? 1 : 0, isDark ? 1 : 0, isHL ? 1 : 0];
+                     isSender ? 1 : 0, isDark ? 1 : 0, isHL ? 1 : 0,
+                     self.currentChatID ?: @""];
 
     NSString *lastSig = objc_getAssociatedObject(bgView, kWGPLastSigKey);
     BOOL alreadyOurs = (objc_getAssociatedObject(bgView.image, kWGPRenderedImageTagKey) != nil);
@@ -960,6 +974,12 @@ static void wgpSwizzleScalar1(Class cls, SEL origSel, void (^afterBlock)(id self
             [[WGPBubbleEngine shared] applyBubbleIfNeededToCell:(UIView *)selfObj];
         }
     });
+
+    wgpSwizzleVoid0(commonCellCls, @selector(didMoveToWindow), ^(id selfObj) {
+        if ([selfObj isKindOfClass:[UIView class]]) {
+            [[WGPMotionHaptics shared] animateMessageCellIfNeeded:(UIView *)selfObj];
+        }
+    });
 }
 
 #pragma mark - Cache Invalidation & Instant Live Refresh
@@ -1009,13 +1029,67 @@ static void wgpWalkAndRefreshCells(UIView *root, Class commonCls) {
 
 - (NSString *)briefStatusSummary {
     if (![WGPCommon boolForKey:kWGPPrefBubbleEnabled defaultValue:NO]) {
-        return @"未开启";
+        NSUInteger perCnt = [self allPerChatThemes].count;
+        return perCnt > 0 ? [NSString stringWithFormat:@"全局关 · %lu 专属", (unsigned long)perCnt] : @"未开启";
     }
     NSInteger sm = [WGPCommon integerForKey:kWGPPrefBubbleSenderMode defaultValue:0];
-    if (sm == WGPBubbleRoleModeCustom) return @"已启用 · 自定义图";
-    if (sm == WGPBubbleRoleModeNative) return @"已启用 · 仅对方";
+    if (sm == WGPBubbleRoleModeCustom) return @"自定义 PNG";
+    if (sm == WGPBubbleRoleModeNative) return @"仅对方启用";
     NSInteger idx = [WGPCommon integerForKey:kWGPPrefBubbleSenderColorIdx defaultValue:23];
-    return [NSString stringWithFormat:@"已启用 · %@", [WGPBubbleEngine colorNameAtIndex:idx]];
+    return [WGPBubbleEngine colorNameAtIndex:idx];
+}
+
+#pragma mark - Per-Chat Theme Overrides (v2.0.0)
+
+- (void)setActiveChatID:(nullable NSString *)chatID {
+    if ((self.currentChatID == nil && chatID == nil) || [self.currentChatID isEqualToString:chatID]) return;
+    self.currentChatID = chatID;
+    [self invalidateCachesAndBumpGeneration];
+}
+
+- (nullable NSString *)activeChatID {
+    return self.currentChatID;
+}
+
+- (NSDictionary<NSString *, NSDictionary<NSString *, id> *> *)allPerChatThemes {
+    NSDictionary *d = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kWGPPrefPerChatThemes];
+    return [d isKindOfClass:[NSDictionary class]] ? d : @{};
+}
+
+- (nullable NSDictionary<NSString *, id> *)themeOverrideForChatID:(nullable NSString *)chatID {
+    if (chatID.length == 0) return nil;
+    id val = [self allPerChatThemes][chatID];
+    return [val isKindOfClass:[NSDictionary class]] ? val : nil;
+}
+
+- (void)setThemeOverride:(NSDictionary<NSString *, id> *)overrideDict forChatID:(NSString *)chatID {
+    if (chatID.length == 0) return;
+    NSMutableDictionary *all = [[self allPerChatThemes] mutableCopy];
+    all[chatID] = overrideDict;
+    [[NSUserDefaults standardUserDefaults] setObject:all forKey:kWGPPrefPerChatThemes];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self refreshVisibleChatBubbles];
+}
+
+- (void)removeThemeOverrideForChatID:(NSString *)chatID {
+    if (chatID.length == 0) return;
+    NSMutableDictionary *all = [[self allPerChatThemes] mutableCopy];
+    [all removeObjectForKey:chatID];
+    [[NSUserDefaults standardUserDefaults] setObject:all forKey:kWGPPrefPerChatThemes];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self refreshVisibleChatBubbles];
+}
+
+- (UIColor *)currentPrimaryAccentColor {
+    NSDictionary<NSString *, id> *ovr = [self themeOverrideForChatID:self.currentChatID];
+    NSInteger idx = [WGPCommon integerForKey:kWGPPrefBubbleSenderColorIdx defaultValue:23];
+    if (ovr && [ovr[@"senderColorIdx"] isKindOfClass:[NSNumber class]] && [ovr[@"senderColorIdx"] integerValue] >= 0) {
+        idx = [ovr[@"senderColorIdx"] integerValue];
+    }
+    WGPJellyDotColorSpec spec = [WGPBubbleEngine colorSpecAtIndex:idx];
+    CGFloat r, g, b;
+    wgpUnpackRGB(spec.midRGB, &r, &g, &b);
+    return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
 }
 
 @end

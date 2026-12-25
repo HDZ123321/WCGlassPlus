@@ -1,12 +1,11 @@
 #import "WGPBubbleStudio.h"
 #import "WGPBubbleEngine.h"
+#import "WGPBackdropEngine.h"
+#import "WGPWeChatBridge.h"
 #import "WGPCommon.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface WGPBubbleStudioViewController ()
-@property (nonatomic, strong) UIScrollView *scrollView;
-@property (nonatomic, strong) UIStackView *contentStack;
-
 // Live preview stage
 @property (nonatomic, strong) UIView *previewStage;
 @property (nonatomic, strong) CAGradientLayer *previewBgLayer;
@@ -48,25 +47,22 @@
 
 @implementation WGPBubbleStudioViewController
 
+- (instancetype)init {
+    return [super initWithPageTitle:@"液态玻璃气泡" rightTitle:@"生效" showSearchBar:NO];
+}
+
 - (BOOL)editingSender {
     return self.roleSegment.selectedSegmentIndex == 0;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"液态玻璃气泡工坊";
-    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
     self.previewDarkMode = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
     self.swatchButtons = [NSMutableArray array];
 
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"立即生效"
-                                                                              style:UIBarButtonItemStyleDone
-                                                                             target:self
-                                                                             action:@selector(onApplyAndRefresh)];
-
-    [self buildScrollLayout];
     [self buildPreviewStage];
     [self buildConflictBanner];
+    [self buildPerChatBindingCard];
     [self buildMasterAndRoleCard];
     [self buildCuratedPairsCard];
     [self buildPaletteGridCard];
@@ -77,6 +73,10 @@
     [self refreshLivePreview];
 }
 
+- (void)onNavRightTapped {
+    [self onApplyAndRefresh];
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     self.previewBgLayer.frame = self.previewStage.bounds;
@@ -84,29 +84,109 @@
 
 #pragma mark - Layout Helpers
 
-- (void)buildScrollLayout {
-    self.scrollView = [[UIScrollView alloc] init];
-    self.scrollView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.scrollView.alwaysBounceVertical = YES;
-    [self.view addSubview:self.scrollView];
+- (void)buildPerChatBindingCard {
+    UIStackView *st = nil;
+    UIView *card = [self makeCardContainerWithStack:&st];
+    [st addArrangedSubview:[self makeSectionHeader:@"按人 / 按群专属气泡绑定（独立不串戏）"]];
 
-    self.contentStack = [[UIStackView alloc] init];
-    self.contentStack.axis = UILayoutConstraintAxisVertical;
-    self.contentStack.spacing = 14.0;
-    self.contentStack.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.scrollView addSubview:self.contentStack];
+    UIViewController *curChat = [WGPWeChatBridge currentChatViewController];
+    NSString *curID = curChat ? [WGPWeChatBridge chatIDForViewController:curChat] : nil;
+    NSString *curTitle = curChat ? [WGPWeChatBridge chatTitleForViewController:curChat] : nil;
 
-    [NSLayoutConstraint activateConstraints:@[
-        [self.scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [self.scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [self.scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [self.scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    UILabel *info = [[UILabel alloc] init];
+    NSUInteger count = [[WGPBubbleEngine shared] allPerChatThemes].count;
+    info.text = curID.length > 0
+        ? [NSString stringWithFormat:@"当前会话：「%@」 · 已绑定 %lu 个专属会话", curTitle, (unsigned long)count]
+        : [NSString stringWithFormat:@"进入任意聊天后打开本页即可一键绑定专属配色（当前已存 %lu 个）", (unsigned long)count];
+    info.font = [UIFont systemFontOfSize:12.5];
+    info.textColor = [UIColor secondaryLabelColor];
+    info.numberOfLines = 2;
+    [st addArrangedSubview:info];
 
-        [self.contentStack.topAnchor constraintEqualToAnchor:self.scrollView.contentLayoutGuide.topAnchor constant:12],
-        [self.contentStack.bottomAnchor constraintEqualToAnchor:self.scrollView.contentLayoutGuide.bottomAnchor constant:-28],
-        [self.contentStack.leadingAnchor constraintEqualToAnchor:self.scrollView.frameLayoutGuide.leadingAnchor constant:16],
-        [self.contentStack.trailingAnchor constraintEqualToAnchor:self.scrollView.frameLayoutGuide.trailingAnchor constant:-16],
-    ]];
+    UIStackView *row = [[UIStackView alloc] init];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.distribution = UIStackViewDistributionFillEqually;
+    row.spacing = 8.0;
+
+    if (curID.length > 0) {
+        UIButton *bindBtn = [WGPCommon makeGlassPillButtonWithTitle:@"绑定当前配色给TA" filled:YES];
+        bindBtn.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+        [bindBtn addTarget:self action:@selector(onBindCurrentChatTheme) forControlEvents:UIControlEventTouchUpInside];
+        [row addArrangedSubview:bindBtn];
+
+        UIButton *nativeBtn = [WGPCommon makeGlassPillButtonWithTitle:@"此群保持原生" filled:NO];
+        nativeBtn.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+        [nativeBtn addTarget:self action:@selector(onBindCurrentChatNative) forControlEvents:UIControlEventTouchUpInside];
+        [row addArrangedSubview:nativeBtn];
+    }
+
+    UIButton *mgrBtn = [WGPCommon makeGlassPillButtonWithTitle:@"管理专属名单" filled:NO];
+    mgrBtn.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    [mgrBtn addTarget:self action:@selector(onManagePerChatThemes) forControlEvents:UIControlEventTouchUpInside];
+    [row addArrangedSubview:mgrBtn];
+
+    [st addArrangedSubview:row];
+    [self.contentStack addArrangedSubview:card];
+}
+
+- (void)onBindCurrentChatTheme {
+    UIViewController *cur = [WGPWeChatBridge currentChatViewController];
+    NSString *cid = cur ? [WGPWeChatBridge chatIDForViewController:cur] : nil;
+    NSString *title = cur ? [WGPWeChatBridge chatTitleForViewController:cur] : nil;
+    if (cid.length == 0) { [WGPCommon showToast:@"请先进入任意聊天页面"]; return; }
+    NSInteger sIdx = [WGPCommon integerForKey:kWGPPrefBubbleSenderColorIdx defaultValue:23];
+    NSInteger rIdx = [WGPCommon integerForKey:kWGPPrefBubbleReceiverColorIdx defaultValue:13];
+    NSInteger bgIdx = [WGPCommon boolForKey:kWGPPrefBackdropEnabled defaultValue:NO]
+        ? [WGPCommon integerForKey:kWGPPrefBackdropPresetIdx defaultValue:0] : -1;
+    [[WGPBubbleEngine shared] setThemeOverride:@{
+        @"title": title ?: cid,
+        @"senderColorIdx": @(sIdx),
+        @"receiverColorIdx": @(rIdx),
+        @"backdropPresetIdx": @(bgIdx),
+        @"forceNative": @NO
+    } forChatID:cid];
+    [[WGPBackdropEngine shared] refreshActiveBackdrop];
+    [WGPCommon hapticMedium];
+    [WGPCommon showToast:[NSString stringWithFormat:@"已为「%@」绑定专属气泡配色", title ?: cid]];
+}
+
+- (void)onBindCurrentChatNative {
+    UIViewController *cur = [WGPWeChatBridge currentChatViewController];
+    NSString *cid = cur ? [WGPWeChatBridge chatIDForViewController:cur] : nil;
+    NSString *title = cur ? [WGPWeChatBridge chatTitleForViewController:cur] : nil;
+    if (cid.length == 0) { [WGPCommon showToast:@"请先进入任意聊天页面"]; return; }
+    [[WGPBubbleEngine shared] setThemeOverride:@{
+        @"title": title ?: cid,
+        @"forceNative": @YES
+    } forChatID:cid];
+    [[WGPBackdropEngine shared] refreshActiveBackdrop];
+    [WGPCommon hapticMedium];
+    [WGPCommon showToast:[NSString stringWithFormat:@"「%@」已设为保持微信原生风格", title ?: cid]];
+}
+
+- (void)onManagePerChatThemes {
+    NSDictionary<NSString *, NSDictionary<NSString *, id> *> *all = [[WGPBubbleEngine shared] allPerChatThemes];
+    if (all.count == 0) {
+        [WGPCommon showToast:@"还没有按人绑定的专属规则"];
+        return;
+    }
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"管理按人专属气泡规则" message:@"点击任意项解除绑定恢复跟随全局" preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *cid in all.allKeys) {
+        NSDictionary *d = all[cid];
+        NSString *t = d[@"title"] ?: cid;
+        NSString *desc = [d[@"forceNative"] boolValue]
+            ? [NSString stringWithFormat:@"移除「%@」（原生模式）", t]
+            : [NSString stringWithFormat:@"移除「%@」（%@ / %@）", t,
+               [WGPBubbleEngine colorNameAtIndex:[d[@"senderColorIdx"] integerValue]],
+               [WGPBubbleEngine colorNameAtIndex:[d[@"receiverColorIdx"] integerValue]]];
+        [ac addAction:[UIAlertAction actionWithTitle:desc style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+            [[WGPBubbleEngine shared] removeThemeOverrideForChatID:cid];
+            [[WGPBackdropEngine shared] refreshActiveBackdrop];
+            [WGPCommon showToast:[NSString stringWithFormat:@"已移除「%@」的专属绑定", t]];
+        }]];
+    }
+    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentControllerSafely:ac];
 }
 
 - (UIView *)makeCardContainerWithStack:(UIStackView * _Nullable * _Nullable)outStack {
